@@ -3,6 +3,7 @@ import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } f
 import { auth, db } from '../firebase'
 import type { AppUser, CourseItem, QuizQuestion } from '../types'
 import { writeBatch } from 'firebase/firestore'
+import { formatQuizAnswers, parseQuizAnswers } from './quizAnswers'
 
 // Définition des collections
 const usersCollection = collection(db, 'users')
@@ -34,6 +35,7 @@ export interface FirestoreCourseItem extends CourseItem {
 
 export interface FirestoreQuizQuestion extends QuizQuestion {
   id: string
+  correctAnswers: string[]
 }
 
 export interface DailyRegistrationStat {
@@ -146,7 +148,16 @@ export async function importPedagogicalData(
       count = 0;
     }
     const newDocRef = doc(quizCollection);
-    batch.set(newDocRef, q);
+    const correctAnswers = parseQuizAnswers(
+      q.correctAnswer,
+      q.options,
+      q.correctAnswers
+    )
+    batch.set(newDocRef, {
+      ...q,
+      correctAnswers,
+      correctAnswer: formatQuizAnswers(correctAnswers)
+    });
     count++;
   }
 
@@ -490,7 +501,16 @@ export async function deleteCourse(id: string) {
 // --- COLLECTION : QUIZ QUESTIONS ---
 
 export async function addQuizQuestion(question: QuizQuestion) {
-  await addDoc(quizCollection, question)
+  const correctAnswers = parseQuizAnswers(
+    question.correctAnswer,
+    question.options,
+    question.correctAnswers
+  )
+  await addDoc(quizCollection, {
+    ...question,
+    correctAnswers,
+    correctAnswer: formatQuizAnswers(correctAnswers)
+  })
   await touchDatabaseVersion()
 }
 
@@ -498,6 +518,12 @@ export async function getQuizQuestionsFromFirestore(): Promise<FirestoreQuizQues
   const snapshot = await getDocs(quizCollection)
   return snapshot.docs.map((doc) => {
     const data = doc.data()
+    const options = Array.isArray(data.options) ? data.options : []
+    const correctAnswers = parseQuizAnswers(
+      typeof data.correctAnswer === 'string' ? data.correctAnswer : '',
+      options,
+      data.correctAnswers
+    )
     return {
       id: doc.id,
       courseTitle: data.courseTitle || '',
@@ -505,15 +531,29 @@ export async function getQuizQuestionsFromFirestore(): Promise<FirestoreQuizQues
       subjectTitle: data.subjectTitle || 'Généralités',
       prompt: data.prompt || 'Question sans énoncé',
       type: data.type || 'QCM',
-      options: Array.isArray(data.options) ? data.options : [],
-      correctAnswer: data.correctAnswer || '',
+      options,
+      correctAnswer: typeof data.correctAnswer === 'string'
+        ? data.correctAnswer
+        : formatQuizAnswers(correctAnswers),
+      correctAnswers,
       explanation: data.explanation || ''
     } as FirestoreQuizQuestion
   })
 }
 
 export async function updateQuizQuestion(id: string, updates: Partial<QuizQuestion>) {
-  await updateDoc(doc(db, 'quizQuestions', id), updates)
+  const normalizedUpdates = { ...updates }
+  if (updates.correctAnswers !== undefined || updates.correctAnswer !== undefined) {
+    const options = updates.options ?? []
+    const correctAnswers = parseQuizAnswers(
+      updates.correctAnswer ?? '',
+      options,
+      updates.correctAnswers
+    )
+    normalizedUpdates.correctAnswers = correctAnswers
+    normalizedUpdates.correctAnswer = formatQuizAnswers(correctAnswers)
+  }
+  await updateDoc(doc(db, 'quizQuestions', id), normalizedUpdates)
   await touchDatabaseVersion()
 }
 

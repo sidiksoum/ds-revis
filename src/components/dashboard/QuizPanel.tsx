@@ -13,7 +13,7 @@ interface QuestionBlock {
   prompt: string
   type: 'QCM' | 'QCD'
   options: string[]
-  correctAnswer: string
+  correctAnswers: string[]
   explanation: string
 }
 
@@ -48,7 +48,7 @@ export function QuizPanel() {
     prompt: '',
     type,
     options: type === 'QCD' ? ['Vrai', 'Faux'] : ['', '', '', ''],
-    correctAnswer: type === 'QCD' ? 'Vrai' : '',
+    correctAnswers: type === 'QCD' ? ['Vrai'] : [],
     explanation: ''
   })
 
@@ -212,7 +212,7 @@ export function QuizPanel() {
           ...block,
           type: nextType,
           options: nextType === 'QCD' ? ['Vrai', 'Faux'] : ['', '', '', ''],
-          correctAnswer: nextType === 'QCD' ? 'Vrai' : ''
+          correctAnswers: nextType === 'QCD' ? ['Vrai'] : []
         }
       }
       return { ...block, [field]: value }
@@ -223,8 +223,15 @@ export function QuizPanel() {
     setQuestionBlocks((prev) => prev.map((block, i) => {
       if (i !== blockIndex) return block
       const nextOptions = [...block.options]
+      const previousOption = nextOptions[optionIndex].trim()
       nextOptions[optionIndex] = value
-      return { ...block, options: nextOptions }
+      return {
+        ...block,
+        options: nextOptions,
+        correctAnswers: block.correctAnswers.map((answer) =>
+          answer === previousOption ? value.trim() : answer
+        )
+      }
     }))
   }
 
@@ -238,7 +245,7 @@ export function QuizPanel() {
     // Validation de sécurité sur chaque bloc de question
     for (let i = 0; i < questionBlocks.length; i++) {
       const q = questionBlocks[i]
-      if (!q.prompt.trim() || !q.correctAnswer.trim()) {
+      if (!q.prompt.trim() || q.correctAnswers.length === 0) {
         triggerFlash(`Veuillez remplir l'énoncé et la réponse attendue pour la question N°${i + 1}.`, "error")
         return
       }
@@ -254,7 +261,8 @@ export function QuizPanel() {
           prompt: q.prompt.trim(),
           type: q.type,
           options: q.options.map(opt => opt.trim()).filter(Boolean),
-          correctAnswer: q.correctAnswer.trim(),
+          correctAnswer: q.correctAnswers.join(', '),
+          correctAnswers: q.correctAnswers,
           explanation: q.explanation.trim()
         }
         return addQuizQuestion(payload)
@@ -300,7 +308,8 @@ export function QuizPanel() {
         prompt: editDraft.prompt.trim(),
         type: editDraft.type,
         options: editDraft.options.map(opt => opt.trim()).filter(Boolean),
-        correctAnswer: editDraft.correctAnswer.trim(),
+        correctAnswer: editDraft.correctAnswers.join(', '),
+        correctAnswers: editDraft.correctAnswers,
         explanation: editDraft.explanation.trim()
       }
       await updateQuizQuestion(modalState.item.id, updates)
@@ -387,7 +396,7 @@ export function QuizPanel() {
                   {/* Propositions de réponses */}
                   <div className="grid gap-2 sm:grid-cols-2 pt-2">
                     {quiz.options.map((opt, oIndex) => {
-                      const isCorrect = opt === quiz.correctAnswer
+                      const isCorrect = quiz.correctAnswers.includes(opt)
                       return (
                         <div 
                           key={oIndex} 
@@ -558,12 +567,12 @@ export function QuizPanel() {
                         {block.type === 'QCD' ? (
                           <div className="flex gap-2">
                             {['Vrai', 'Faux'].map((val) => {
-                              const isSelected = block.correctAnswer === val;
+                              const isSelected = block.correctAnswers.includes(val);
                               return (
                                 <button
                                   key={val}
                                   type="button"
-                                  onClick={() => updateQuestionBlockField(qIndex, 'correctAnswer', val)}
+                                  onClick={() => updateQuestionBlockField(qIndex, 'correctAnswers', [val])}
                                   className={`rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer ${
                                     isSelected ? 'border-amber-600 bg-amber-50 text-amber-700 font-bold' : 'border-slate-200 bg-white text-slate-600'
                                   }`}
@@ -577,9 +586,7 @@ export function QuizPanel() {
                           <div className="flex flex-wrap gap-2">
                             {block.options.map((opt, optIdx) => {
                               if (!opt.trim()) return null;
-                              const selectedOptions = block.correctAnswer
-                                ? block.correctAnswer.split(',').map((o) => o.trim()).filter(Boolean)
-                                : [];
+                              const selectedOptions = block.correctAnswers;
                               const isSelected = selectedOptions.includes(opt.trim());
                               return (
                                 <button
@@ -592,7 +599,7 @@ export function QuizPanel() {
                                     } else {
                                       nextSelected.push(opt.trim());
                                     }
-                                    updateQuestionBlockField(qIndex, 'correctAnswer', nextSelected.join(', '));
+                                    updateQuestionBlockField(qIndex, 'correctAnswers', nextSelected);
                                   }}
                                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                                     isSelected
@@ -749,7 +756,7 @@ export function QuizPanel() {
                     <label className="mb-1.5 block text-sm font-semibold text-slate-700">Type de quiz</label>
                     <select value={editDraft?.type ?? 'QCM'} onChange={(e) => {
                       const nextType = e.target.value as 'QCM' | 'QCD'
-                      setEditDraft((prev) => prev ? { ...prev, type: nextType, options: nextType === 'QCD' ? ['Vrai', 'Faux'] : ['', '', '', ''], correctAnswer: nextType === 'QCD' ? 'Vrai' : '' } : prev)
+                      setEditDraft((prev) => prev ? { ...prev, type: nextType, options: nextType === 'QCD' ? ['Vrai', 'Faux'] : ['', '', '', ''], correctAnswer: nextType === 'QCD' ? 'Vrai' : '', correctAnswers: nextType === 'QCD' ? ['Vrai'] : [] } : prev)
                     }} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 outline-none">
                       <option value="QCM">QCM</option>
                       <option value="QCD">QCD</option>
@@ -760,12 +767,12 @@ export function QuizPanel() {
                     {editDraft?.type === 'QCD' ? (
                       <div className="flex gap-2">
                         {['Vrai', 'Faux'].map((val) => {
-                          const isSelected = editDraft?.correctAnswer === val;
+                          const isSelected = editDraft?.correctAnswers.includes(val) ?? false;
                           return (
                             <button
                               key={val}
                               type="button"
-                              onClick={() => setEditDraft((prev) => prev ? { ...prev, correctAnswer: val } : prev)}
+                              onClick={() => setEditDraft((prev) => prev ? { ...prev, correctAnswer: val, correctAnswers: [val] } : prev)}
                               className={`rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer ${
                                 isSelected ? 'border-amber-600 bg-amber-50 text-amber-700 font-bold' : 'border-slate-200 bg-white text-slate-600'
                               }`}
@@ -779,10 +786,7 @@ export function QuizPanel() {
                       <div className="flex flex-wrap gap-2">
                         {(editDraft?.options ?? []).map((opt, optIdx) => {
                           if (!opt.trim()) return null;
-                          const currentCorrect = editDraft?.correctAnswer ?? '';
-                          const selectedOptions = currentCorrect
-                            ? currentCorrect.split(',').map((o) => o.trim()).filter(Boolean)
-                            : [];
+                          const selectedOptions = editDraft?.correctAnswers ?? [];
                           const isSelected = selectedOptions.includes(opt.trim());
                           return (
                             <button
@@ -795,7 +799,7 @@ export function QuizPanel() {
                                 } else {
                                   nextSelected.push(opt.trim());
                                 }
-                                setEditDraft((prev) => prev ? { ...prev, correctAnswer: nextSelected.join(', ') } : prev);
+                                setEditDraft((prev) => prev ? { ...prev, correctAnswer: nextSelected.join(', '), correctAnswers: nextSelected } : prev);
                               }}
                               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                                 isSelected
@@ -819,8 +823,19 @@ export function QuizPanel() {
                       <label className="mb-1 block text-xs font-semibold text-slate-500">Option {index + 1}</label>
                       <input value={option} onChange={(e) => {
                         const next = [...(editDraft?.options ?? [])]
+                        const previousOption = next[index].trim()
+                        const nextOption = e.target.value
                         next[index] = e.target.value
-                        setEditDraft((prev) => prev ? { ...prev, options: next } : prev)
+                        setEditDraft((prev) => prev ? {
+                          ...prev,
+                          options: next,
+                          correctAnswers: prev.correctAnswers.map((answer) =>
+                            answer === previousOption ? nextOption.trim() : answer
+                          ),
+                          correctAnswer: prev.correctAnswers
+                            .map((answer) => answer === previousOption ? nextOption.trim() : answer)
+                            .join(', ')
+                        } : prev)
                       }} className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none" />
                     </div>
                   ))}

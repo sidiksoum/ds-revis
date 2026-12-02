@@ -19,6 +19,7 @@ export interface QuizQuestion {
   type: 'QCM' | 'QCD'
   options: string[]
   correctAnswer: string
+  correctAnswers?: string[]
   explanation: string
 }
 
